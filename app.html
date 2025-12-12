@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Avaliador de Imóveis PWA - Aplicativo profissional para avaliação de imóveis">
+    <meta name="theme-color" content="#1e40af">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Avaliador PWA">
+    
+    <!-- PWA Meta Tags -->
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <title>Avaliador de Imóveis PWA</title>
+    
+    <style>
+        /* Tailwind CSS CDN */
+        @import url('https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css');
+        
+        * {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+        
+        .gradient-bg {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        
+        .glass-effect {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .feature-card {
+            transition: all 0.3s ease;
+        }
+        
+        .feature-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+        
+        .loading-spinner {
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-top: 3px solid white;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .notification {
+            transform: translateX(100%);
+            transition: transform 0.3s ease;
+        }
+        
+        .notification.show {
+            transform: translateX(0);
+        }
+    </style>
+</head>
+<body class="min-h-screen gradient-bg">
+    <!-- Root container for React app -->
+    <div id="root"></div>
+    
+    <!-- Fallback content for when JavaScript is disabled or slow to load -->
+    <noscript>
+        <div class="min-h-screen flex items-center justify-center">
+            <div class="text-center text-white p-8">
+                <h1 class="text-3xl font-bold mb-4">Avaliador PWA</h1>
+                <p class="text-lg mb-6">JavaScript é necessário para executar este aplicativo.</p>
+                <p class="text-sm opacity-75">Por favor, habilite o JavaScript em seu navegador e recarregue a página.</p>
+            </div>
+        </div>
+    </noscript>
+    
+    <!-- Loading screen -->
+    <div id="loading" class="fixed inset-0 flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 z-50">
+        <div class="text-center">
+            <div class="w-16 h-16 loading-spinner mx-auto mb-4"></div>
+            <h2 class="text-2xl font-bold text-gray-900 mb-2">Avaliador PWA</h2>
+            <p class="text-gray-600">Carregando aplicativo...</p>
+        </div>
+    </div>
+    
+    <!-- Notification container -->
+    <div id="notifications" class="fixed top-4 right-4 z-50 space-y-2"></div>
+    
+    <!-- Install prompt (hidden by default) -->
+    <div id="installPrompt" class="hidden fixed bottom-4 left-4 right-4 bg-white rounded-lg shadow-lg border border-gray-200 p-4 z-40">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center">
+                <div class="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center mr-3">
+                    <svg class="w-6 h-6 text-white" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h3 class="font-semibold text-gray-900">Instalar Avaliador PWA</h3>
+                    <p class="text-sm text-gray-600">Adicione este aplicativo à sua tela inicial</p>
+                </div>
+            </div>
+            <div class="flex items-center space-x-2">
+                <button id="installDismiss" class="text-gray-400 hover:text-gray-600">
+                    <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+                    </svg>
+                </button>
+                <button id="installApp" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm font-medium">
+                    Instalar
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // PWA Installation Manager
+        class PWAInstaller {
+            constructor() {
+                this.deferredPrompt = null;
+                this.init();
+            }
+            
+            init() {
+                this.setupEventListeners();
+                this.registerServiceWorker();
+            }
+            
+            setupEventListeners() {
+                // Install prompt
+                window.addEventListener('beforeinstallprompt', (e) => {
+                    e.preventDefault();
+                    this.deferredPrompt = e;
+                    this.showInstallPrompt();
+                });
+                
+                // App installed
+                window.addEventListener('appinstalled', () => {
+                    this.hideInstallPrompt();
+                    this.showNotification('Aplicativo instalado com sucesso!', 'success');
+                });
+                
+                // Install button
+                document.getElementById('installApp')?.addEventListener('click', () => {
+                    this.handleInstall();
+                });
+                
+                // Dismiss button
+                document.getElementById('installDismiss')?.addEventListener('click', () => {
+                    this.hideInstallPrompt();
+                });
+                
+                // Network status
+                window.addEventListener('online', () => {
+                    this.showNotification('Conexão restaurada!', 'success');
+                });
+                
+                window.addEventListener('offline', () => {
+                    this.showNotification('Modo offline ativado', 'warning');
+                });
+            }
+            
+            registerServiceWorker() {
+                if ('serviceWorker' in navigator) {
+                    window.addEventListener('load', () => {
+                        navigator.serviceWorker.register('sw.js')
+                            .then(registration => {
+                                console.log('ServiceWorker registration successful:', registration);
+                            })
+                            .catch(error => {
+                                console.log('ServiceWorker registration failed:', error);
+                            });
+                    });
+                }
+            }
+            
+            showInstallPrompt() {
+                const installPrompt = document.getElementById('installPrompt');
+                if (installPrompt) {
+                    installPrompt.classList.remove('hidden');
+                }
+            }
+            
+            hideInstallPrompt() {
+                const installPrompt = document.getElementById('installPrompt');
+                if (installPrompt) {
+                    installPrompt.classList.add('hidden');
+                }
+            }
+            
+            handleInstall() {
+                if (this.deferredPrompt) {
+                    this.deferredPrompt.prompt();
+                    this.deferredPrompt.userChoice.then((choiceResult) => {
+                        if (choiceResult.outcome === 'accepted') {
+                            console.log('User accepted the install prompt');
+                        }
+                        this.deferredPrompt = null;
+                    });
+                }
+            }
+            
+            showNotification(message, type = 'info') {
+                const notifications = document.getElementById('notifications');
+                if (!notifications) return;
+                
+                const notification = document.createElement('div');
+                notification.className = `notification px-6 py-3 rounded-lg text-white max-w-sm ${
+                    type === 'success' ? 'bg-green-500' :
+                    type === 'warning' ? 'bg-yellow-500' :
+                    type === 'error' ? 'bg-red-500' :
+                    'bg-blue-500'
+                }`;
+                notification.textContent = message;
+                
+                notifications.appendChild(notification);
+                
+                // Animate in
+                setTimeout(() => notification.classList.add('show'), 100);
+                
+                // Remove after 4 seconds
+                setTimeout(() => {
+                    notification.classList.remove('show');
+                    setTimeout(() => notification.remove(), 300);
+                }, 4000);
+            }
+        }
+        
+        // Initialize PWA
+        document.addEventListener('DOMContentLoaded', () => {
+            new PWAInstaller();
+            
+            // Hide loading screen after a short delay
+            setTimeout(() => {
+                const loading = document.getElementById('loading');
+                if (loading) {
+                    loading.style.opacity = '0';
+                    setTimeout(() => loading.remove(), 300);
+                }
+            }, 1500);
+        });
+        
+        // Handle navigation to main app
+        function navigateToApp() {
+            window.location.href = 'index.html';
+        }
+        
+        // Add click handlers for buttons that should navigate to the main app
+        document.addEventListener('click', (e) => {
+            if (e.target.matches('button[id$="Btn"]') || e.target.closest('button[id$="Btn"]')) {
+                // Small delay to show any animations or notifications
+                setTimeout(navigateToApp, 100);
+            }
+        });
+    </script>
+</body>
+</html>
